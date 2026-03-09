@@ -1,0 +1,166 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="grid">
+  <div>
+    <div class="card">
+      <h2>Overview & EDA</h2>
+      <p class="mt-8">
+        Interactive charts showing hourly / daily / weekly traffic trends,
+        weather impact, holidays and AQI correlation.
+      </p>
+
+      <!-- Hourly Trend -->
+      <div id="hourly_chart" style="height:260px;" class="mt-8"></div>
+
+      <!-- Daily + Weekly row -->
+      <div style="display:flex; gap:12px; margin-top:12px;">
+        <div style="flex:1" class="card">
+          <h4 style="margin:0">Daily Trend (by Weekday)</h4>
+          <div id="daily_chart" style="height:180px;"></div>
+        </div>
+        <div style="flex:1" class="card">
+          <h4 style="margin:0">Weekly Trend</h4>
+          <div id="weekly_chart" style="height:180px;"></div>
+        </div>
+      </div>
+
+      <!-- AQI + Holiday row -->
+      <div style="display:flex; gap:12px; margin-top:12px;">
+        <div style="flex:1" class="card">
+          <h4 style="margin:0">AQI Trend</h4>
+          <div id="aqi_chart" style="height:180px;"></div>
+        </div>
+        <div style="flex:1" class="card">
+          <h4 style="margin:0">Holiday vs Regular</h4>
+          <div id="holiday_chart" style="height:180px;"></div>
+        </div>
+      </div>
+
+      <!-- KPIs -->
+      <div class="mt-8 kpi-row">
+        <div class="kpi">
+          <h3 id="peak_hours">--</h3>
+          <p>Peak hour (avg)</p>
+        </div>
+        <div class="kpi">
+          <h3 id="avg_traffic">--</h3>
+          <p>Avg traffic / hr</p>
+        </div>
+        <div class="kpi">
+          <h3 id="accident_hotspot">--</h3>
+          <p>Top accident location</p>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="card mt-8">
+      <h3>Weather Impact</h3>
+      <div id="weather_chart" style="height:260px;" class="mt-8"></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h3>Locations</h3>
+      <div id="locations_list" style="max-height:360px; overflow:auto; margin-top:8px;"></div>
+    </div>
+
+    <div class="card mt-8">
+      <h3>Quick Actions</h3>
+      <p class="mt-8">
+        Try: Predict at <strong>Hazratganj</strong>, 9:00 AM;
+        or route from <strong>Alambagh Crossing</strong> → <strong>Gomti Nagar</strong>.
+      </p>
+      <div class="mt-8">
+        <a href="/predict"><button class="primary">Go to Prediction</button></a>
+        <a href="/routing" style="margin-left:8px"><button class="ghost">Open Routing</button></a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+async function loadHome(){
+  const meta = await (await fetch('/api/meta')).json();
+
+  // Locations list
+  document.getElementById('locations_list').innerHTML =
+    meta.locations_meta.map(l => `
+      <div style="padding:8px;border-bottom:1px solid rgba(255,255,255,0.02)">
+        <strong>${l.location}</strong><br/>
+        <small>${parseFloat(l.latitude).toFixed(4)}, ${parseFloat(l.longitude).toFixed(4)}</small>
+      </div>
+    `).join('');
+
+  // ---------- Hourly Trend ----------
+  const hr = await (await fetch('/api/eda/hourly')).json();
+  const xh = hr.hours || Object.keys(hr);
+  const yh = hr.values || Object.values(hr);
+  Plotly.newPlot('hourly_chart',
+    [{ x: xh, y: yh, type:'bar', marker:{color:'#21c1b3'} }],
+    { margin:{t:10, l:40, r:10, b:30}, xaxis:{title:'Hour of Day'}, yaxis:{title:'Avg Traffic'} }
+  );
+
+  // ---------- Daily Trend (by weekday) ----------
+  const daily = await (await fetch('/api/eda/daily')).json();
+  const dayIdx = daily.days || [];
+  const dayVals = daily.values || [];
+  const dayNames = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const dayLabels = dayIdx.map(i => dayNames[i] ?? i);
+  Plotly.newPlot('daily_chart',
+    [{ x: dayLabels, y: dayVals, type:'bar' }],
+    { margin:{t:10, l:40, r:10, b:30}, xaxis:{title:'Day of Week'}, yaxis:{title:'Avg Traffic'} }
+  );
+
+  // ---------- Weekly Trend ----------
+  const weekly = await (await fetch('/api/eda/weekly')).json();
+  const wxWeeks = weekly.weeks || [];
+  const wyVals = weekly.values || [];
+  Plotly.newPlot('weekly_chart',
+    [{ x: wxWeeks, y: wyVals, type:'scatter', mode:'lines+markers' }],
+    { margin:{t:10, l:40, r:10, b:40}, xaxis:{title:'Week'}, yaxis:{title:'Avg Traffic'} }
+  );
+
+  // ---------- Weather Impact ----------
+  const w = await (await fetch('/api/eda/weather')).json();
+  const wx = w.map(d=>d.weather);
+  const wy = w.map(d=>d.avg_traffic);
+  Plotly.newPlot('weather_chart',
+    [{ x:wx, y:wy, type:'bar' }],
+    { margin:{t:10, l:40, r:10, b:30}, xaxis:{title:'Weather'}, yaxis:{title:'Avg Traffic'} }
+  );
+
+  // ---------- AQI Trend ----------
+  const aqi = await (await fetch('/api/eda/aqi')).json();
+  Plotly.newPlot('aqi_chart',
+    [{ x: aqi.timestamps, y: aqi.values, type:'scatter', mode:'lines' }],
+    { margin:{t:8, l:40, r:10, b:30}, xaxis:{showticklabels:false}, yaxis:{title:'AQI'} }
+  );
+
+  // ---------- Holiday vs Regular ----------
+  const hv = await (await fetch('/api/eda/holiday_vs_regular')).json();
+  const overall = hv.overall || {};
+  const labels = ["Regular","Holiday"];
+  const vals = [overall[0] || 0, overall[1] || 0];
+  Plotly.newPlot('holiday_chart',
+    [{ labels:labels, values:vals, type:'pie' }],
+    { margin:{t:8, l:10, r:10, b:10}, legend:{orientation:'h'} }
+  );
+
+  // ---------- KPIs ----------
+  document.getElementById('peak_hours').innerText =
+    hr.peak_hours ? hr.peak_hours.join(', ') : 'N/A';
+
+  const avgTraffic = (yh.length ? (yh.reduce((a,b)=>a+b,0)/yh.length) : 0);
+  document.getElementById('avg_traffic').innerText = Math.round(avgTraffic);
+
+  const acc = await (await fetch('/api/eda/accidents')).json();
+  const accTop = acc.top || {};
+  const topLoc = Object.keys(accTop).length ? Object.keys(accTop)[0] : 'N/A';
+  document.getElementById('accident_hotspot').innerText = topLoc;
+}
+
+loadHome();
+</script>
+{% endblock %}

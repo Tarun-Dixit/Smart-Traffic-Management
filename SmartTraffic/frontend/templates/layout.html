@@ -1,0 +1,40 @@
+<!-- frontend/templates/layout.html -->
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Smart Traffic Flow — Lucknow</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body>
+  <div class="navbar">
+    <div class="brand">
+      <div class="logo">ST</div>
+      <div>
+        <h1>Smart Traffic — Lucknow</h1>
+        <p>Traffic · AQI · Routing · What-If</p>
+      </div>
+    </div>
+
+    <div class="navlinks">
+      <a href="/" title="Overview">Home</a>
+      <a href="/predict">Prediction</a>
+      <a href="/whatif">What-If</a>
+      <a href="/routing">Routing</a>
+      <a href="/aqi">AQI</a>
+      <a href="/accident">Accident</a>
+      <a href="/compare">Models</a>
+    </div>
+  </div>
+
+  <div class="container">
+    {% block content %}{% endblock %}
+    <div class="footer">Smart Traffic Flow — Lucknow</div>
+  </div>
+
+</body>
+</html>

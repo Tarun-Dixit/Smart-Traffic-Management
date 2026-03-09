@@ -1,0 +1,38 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="card">
+  <h2>Accident Probability</h2>
+  <div class="controls" id="acc_form"></div>
+  <div style="margin-top:12px">
+    <button id="accRun" class="primary">Estimate</button>
+  </div>
+</div>
+
+<div class="card mt-8" id="acc_out" style="display:none">
+  <h3>Accident Probability</h3>
+  <div id="acc_val"></div>
+</div>
+
+<script>
+async function loadAcc(){
+  const meta = await (await fetch('/api/meta')).json();
+  document.getElementById('acc_form').innerHTML = `
+    <div><label>Location</label><select id="acc_loc">${meta.locations.map(x=>`<option>${x}</option>`).join('')}</select></div>
+    <div><label>Date</label><input id="acc_date" type="date" value="${meta.default_date||''}"></div>
+    <div><label>Time</label><input id="acc_time" type="time" value="18:00"></div>
+    <div><label>Weather</label><select id="acc_weather">${meta.weather.map(x=>`<option>${x}</option>`).join('')}</select></div>
+  `;
+}
+loadAcc();
+
+document.getElementById('accRun').addEventListener('click', async ()=>{
+  const d=document.getElementById('acc_date').value; if(!d){alert('Select date');return;}
+  const dt=new Date(d + 'T' + (document.getElementById('acc_time').value||'18:00'));
+  const body = { location: document.getElementById('acc_loc').value, date_time: dt.toISOString(), weather: document.getElementById('acc_weather').value };
+  document.getElementById('acc_out').style.display='block'; document.getElementById('acc_val').innerText='Estimating...';
+  const r = await fetch('/api/whatif', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const out = await r.json();
+  document.getElementById('acc_val').innerText = ((out.accident_probability||0)*100).toFixed(2) + '%';
+});
+</script>
+{% endblock %}

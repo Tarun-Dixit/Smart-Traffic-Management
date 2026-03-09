@@ -1,0 +1,96 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="card">
+  <h2>Traffic Prediction</h2>
+  <div class="controls mt-8" id="form"></div>
+  <div style="margin-top:14px;">
+    <button id="doPredict" class="primary">Predict</button>
+    <button id="predictAll" class="ghost" style="margin-left:8px">Predict (All Models)</button>
+  </div>
+
+  <div class="card mt-8" id="prediction_card" style="display:none;">
+    <h3>Prediction result</h3>
+    <div id="prediction_result" style="margin-top:10px"></div>
+  </div>
+</div>
+
+<script>
+async function loadPredictForm(){
+  const meta = await (await fetch('/api/meta')).json();
+  const locations = meta.locations;
+  const weathers = meta.weather;
+  const roads = meta.road_types;
+  document.getElementById('form').innerHTML = `
+  <div>
+    <label>Location</label><select id="loc">${locations.map(x=>`<option>${x}</option>`).join('')}</select>
+  </div>
+  <div>
+    <label>Date</label><input type="date" id="p_date" value="${meta.default_date||''}">
+  </div>
+  <div>
+    <label>Time</label><input type="time" id="p_time" value="09:00">
+  </div>
+  <div>
+    <label>Weather</label><select id="p_weather">${weathers.map(x=>`<option>${x}</option>`).join('')}</select>
+  </div>
+  <div>
+    <label>Temperature (°C)</label><input id="p_temp" type="number" value="${Math.round(meta.temp_min||28)}">
+  </div>
+  <div>
+    <label>Holiday (Auto-detect)</label>
+    <select id="p_holiday">
+      <option value="__AUTO__">Auto-detect</option>
+      ${meta.holidays.map(x=>`<option>${x}</option>`).join('')}
+    </select>
+  </div>
+  <div>
+    <label>Model</label><select id="p_model"><option value="rf">Random Forest</option><option value="xgb">XGBoost</option><option value="naive">Naive</option><option value="sarima">SARIMA</option></select>
+  </div>
+`;
+
+}
+loadPredictForm();
+
+function buildPayload(){
+  const loc = document.getElementById('loc').value;
+  const date = document.getElementById('p_date').value;
+  const time = document.getElementById('p_time').value || '09:00';
+  const dt = new Date(date + 'T' + time);
+  const holidaySel = document.getElementById('p_holiday').value;
+  const payload = {
+    model: document.getElementById('p_model').value,
+    location: loc,
+    weather: document.getElementById('p_weather').value,
+    date_time: dt.toISOString(),
+    temperature_C: parseFloat(document.getElementById('p_temp').value)
+  };
+  if(holidaySel && holidaySel !== "__AUTO__"){
+    payload.holiday_name = holidaySel;
+    payload.is_holiday = 1;
+  }
+  return payload;
+}
+
+
+document.getElementById('doPredict').addEventListener('click', async ()=>{
+  const body = buildPayload();
+  document.getElementById('prediction_card').style.display='block';
+  document.getElementById('prediction_result').innerText = 'Predicting...';
+  const r = await fetch('/api/predict', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const out = await r.json();
+  document.getElementById('prediction_result').innerHTML = `<h2 style="color:#bff5ef">${out.prediction ?? 'N/A'}</h2>`;
+});
+
+document.getElementById('predictAll').addEventListener('click', async ()=>{
+  const body = buildPayload();
+  document.getElementById('prediction_card').style.display='block';
+  document.getElementById('prediction_result').innerText = 'Predicting all...';
+  const r = await fetch('/api/predict_all', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const out = await r.json();
+  let html = '<table class="table"><tr><th>Model</th><th>Pred</th></tr>';
+  for(const k of Object.keys(out)) html += `<tr><td>${k}</td><td>${out[k] ?? 'N/A'}</td></tr>`;
+  html += '</table>';
+  document.getElementById('prediction_result').innerHTML = html;
+});
+</script>
+{% endblock %}

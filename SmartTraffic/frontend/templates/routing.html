@@ -1,0 +1,88 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="card">
+  <h2>Route Optimization</h2>
+  <div class="controls" id="route_controls"></div>
+  <div style="margin-top:12px;">
+    <button id="getRouteBtn" class="primary">Get Route</button>
+  </div>
+</div>
+
+<div class="card mt-8">
+  <div id="map"></div>
+  <div id="route_status" class="mt-8"></div>
+</div>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+let Lmap, routeLayer, srcMarker, dstMarker;
+async function initRouting(){
+  const meta = await (await fetch('/api/meta')).json();
+  document.getElementById('route_controls').innerHTML = `
+    <div>
+      <label>Source</label>
+      <select id="r_src">${meta.locations.map(x=>`<option>${x}</option>`).join('')}</select>
+    </div>
+    <div>
+      <label>Destination</label>
+      <select id="r_dst">${meta.locations.map(x=>`<option>${x}</option>`).join('')}</select>
+    </div>
+  `;
+  if(!Lmap){
+    Lmap = L.map('map').setView([26.8467,80.9462], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(Lmap);
+  }
+}
+initRouting();
+
+function clearRoute(){
+  if(routeLayer) { Lmap.removeLayer(routeLayer); routeLayer = null; }
+  if(srcMarker) { Lmap.removeLayer(srcMarker); srcMarker = null; }
+  if(dstMarker) { Lmap.removeLayer(dstMarker); dstMarker = null; }
+}
+
+function drawPolyline(coords, color='cyan'){
+  clearRoute();
+  routeLayer = L.polyline(coords, {color:color, weight:5, opacity:0.9}).addTo(Lmap);
+  srcMarker = L.marker(coords[0]).addTo(Lmap);
+  dstMarker = L.marker(coords[coords.length-1]).addTo(Lmap);
+  Lmap.fitBounds(routeLayer.getBounds(), {padding:[20,20]});
+}
+
+document.getElementById('getRouteBtn').addEventListener('click', async ()=>{
+  const src = document.getElementById('r_src').value.trim();
+  const dst = document.getElementById('r_dst').value.trim();
+  document.getElementById('route_status').innerText = 'Computing route...';
+
+  const r = await fetch('/api/route_coords', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({source: src, destination: dst})
+  });
+  const out = await r.json();
+
+  // Build readable status
+  let details = [];
+  details.push(`Requested SRC: ${src}`);
+  details.push(`Requested DST: ${dst}`);
+  if(out.src_name) details.push(`Matched SRC: ${out.src_name}`);
+  if(out.dst_name) details.push(`Matched DST: ${out.dst_name}`);
+  if(out.src_coord) details.push(`SRC coord: ${Number(out.src_coord[0]).toFixed(5)}, ${Number(out.src_coord[1]).toFixed(5)}`);
+  if(out.dst_coord) details.push(`DST coord: ${Number(out.dst_coord[0]).toFixed(5)}, ${Number(out.dst_coord[1]).toFixed(5)}`);
+  details.push(`Used OSM routing: ${out.used_osm ? "yes" : "no"}`);
+  if(out.path_nodes) details.push(`Path nodes: ${Array.isArray(out.path_nodes) ? out.path_nodes.length + ' nodes' : out.path_nodes}`);
+  if(out.error) details.push(`Error: ${out.error}`);
+  document.getElementById('route_status').innerText = details.join("  |  ");
+
+  if(!out.coords || out.coords.length==0){
+    // nothing to draw
+    return;
+  }
+
+  // Draw map using coordinates returned by server (should be [lat,lon] pairs)
+  drawPolyline(out.coords, out.used_osm ? 'cyan' : 'orange');
+});
+</script>
+{% endblock %}

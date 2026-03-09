@@ -1,0 +1,38 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="card">
+  <h2>AQI Prediction</h2>
+  <div class="controls" id="aqi_form"></div>
+  <div style="margin-top:12px;">
+    <button id="aqiRun" class="primary">Predict AQI</button>
+  </div>
+</div>
+
+<div class="card mt-8" id="aqi_out" style="display:none">
+  <h3>Predicted AQI</h3>
+  <div id="aqi_val"></div>
+</div>
+
+<script>
+async function loadAqi(){
+  const meta = await (await fetch('/api/meta')).json();
+  document.getElementById('aqi_form').innerHTML = `
+    <div><label>Location</label><select id="aq_loc">${meta.locations.map(x=>`<option>${x}</option>`).join('')}</select></div>
+    <div><label>Date</label><input id="aq_date" type="date" value="${meta.default_date||''}"></div>
+    <div><label>Time</label><input id="aq_time" type="time" value="09:00"></div>
+    <div><label>Weather</label><select id="aq_weather">${meta.weather.map(x=>`<option>${x}</option>`).join('')}</select></div>
+  `;
+}
+loadAqi();
+
+document.getElementById('aqiRun').addEventListener('click', async ()=>{
+  const d=document.getElementById('aq_date').value; if(!d){alert('Select date');return;}
+  const dt=new Date(d + 'T' + (document.getElementById('aq_time').value||'09:00'));
+  const body = { location: document.getElementById('aq_loc').value, date_time: dt.toISOString(), weather: document.getElementById('aq_weather').value };
+  document.getElementById('aqi_out').style.display='block'; document.getElementById('aqi_val').innerText='Predicting...';
+  const r = await fetch('/api/whatif', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const out = await r.json();
+  document.getElementById('aqi_val').innerText = out.AQI ?? 'N/A';
+});
+</script>
+{% endblock %}

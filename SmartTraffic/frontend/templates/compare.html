@@ -1,0 +1,83 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="card">
+  <h2>Model Comparison</h2>
+  <p class="mt-8">
+    Comparing regression models on traffic volume prediction using RMSE, MAE, MAPE and R².
+  </p>
+
+  <!-- Table -->
+  <div id="models_table" class="mt-8"></div>
+
+  <!-- Plotly chart -->
+  <div class="card mt-8">
+    <h3>Error Metrics (Lower is Better)</h3>
+    <div id="metrics_chart" style="height:360px; margin-top:10px;"></div>
+  </div>
+
+  <div class="card mt-8">
+    <h3>R² Score (Higher is Better)</h3>
+    <div id="r2_chart" style="height:280px; margin-top:10px;"></div>
+  </div>
+</div>
+
+<script>
+async function loadModels(){
+  const scores = await (await fetch('/api/models/scores')).json();
+  const models = Object.keys(scores);
+
+  // === Table ===
+  let html = '<table class="table"><tr><th>Model</th><th>RMSE</th><th>MAE</th><th>MAPE</th><th>R²</th></tr>';
+  for(const m of models){
+    const s = scores[m] || {};
+    html += `<tr>
+      <td>${m.toUpperCase()}</td>
+      <td>${(s.rmse ?? 'N/A')}</td>
+      <td>${(s.mae ?? 'N/A')}</td>
+      <td>${(s.mape ?? 'N/A')}</td>
+      <td>${(s.r2 ?? 'N/A')}</td>
+    </tr>`;
+  }
+  html += '</table>';
+  document.getElementById('models_table').innerHTML = html;
+
+  // Prepare data for charts (only models that have numeric metrics)
+  const names = [];
+  const rmse = [];
+  const mae = [];
+  const mape = [];
+  const r2 = [];
+
+  for(const m of models){
+    const s = scores[m] || {};
+    if (typeof s.rmse === 'number') {
+      names.push(m.toUpperCase());
+      rmse.push(s.rmse);
+      mae.push(s.mae);
+      mape.push(s.mape);
+      r2.push(s.r2);
+    }
+  }
+
+  // === Error metrics chart (RMSE, MAE, MAPE) ===
+  const trace_rmse = { x: names, y: rmse, type: 'bar', name: 'RMSE' };
+  const trace_mae  = { x: names, y: mae,  type: 'bar', name: 'MAE'  };
+  const trace_mape = { x: names, y: mape, type: 'bar', name: 'MAPE (%)' };
+
+  Plotly.newPlot('metrics_chart', [trace_rmse, trace_mae, trace_mape], {
+    barmode: 'group',
+    margin: { t: 10, r: 10, l: 40, b: 40 },
+    legend: { orientation: 'h', x: 0.1, y: 1.1 }
+  });
+
+  // === R² chart ===
+  const trace_r2 = { x: names, y: r2, type: 'bar', name: 'R²' };
+  Plotly.newPlot('r2_chart', [trace_r2], {
+    margin: { t: 10, r: 10, l: 40, b: 40 },
+    yaxis: { range: [-1, 1] }
+  });
+}
+
+loadModels();
+</script>
+{% endblock %}

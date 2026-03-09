@@ -1,0 +1,88 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="card">
+  <h2>What-If Simulator</h2>
+  <div class="controls" id="sim_form"></div>
+  <div style="margin-top:12px;">
+    <button id="runSim" class="primary">Run Simulation</button>
+  </div>
+</div>
+
+<div class="card mt-8" id="sim_output_card" style="display:none">
+  <h3>Simulation Output</h3>
+  <div id="sim_output_div"></div>
+</div>
+
+<script>
+async function loadSim(){
+  const meta = await (await fetch('/api/meta')).json();
+  document.getElementById('sim_form').innerHTML = `
+  <div>
+    <label>Location</label><select id="s_loc">${meta.locations.map(x=>`<option>${x}</option>`).join('')}</select>
+  </div>
+  <div>
+    <label>Date</label><input id="s_date" type="date" value="${meta.default_date||''}">
+  </div>
+  <div>
+    <label>Time</label><input id="s_time" type="time" value="18:00">
+  </div>
+  <div>
+    <label>Weather</label><select id="s_weather">${meta.weather.map(x=>`<option>${x}</option>`).join('')}</select>
+  </div>
+  <div>
+    <label>Temp (°C)</label><input id="s_temp" type="number" value="${Math.round(meta.temp_min||28)}">
+  </div>
+  <div>
+    <label>Holiday (Auto-detect)</label>
+    <select id="s_holiday">
+      <option value="__AUTO__">Auto-detect</option>
+      ${meta.holidays.map(x=>`<option>${x}</option>`).join('')}
+    </select>
+  </div>
+`;
+}
+loadSim();
+
+document.getElementById('runSim').addEventListener('click', async ()=>{
+  const date = document.getElementById('s_date').value;
+  const time = document.getElementById('s_time').value || '18:00';
+  if(!date){ alert('Select date'); return; }
+  const dt = new Date(date + 'T' + time);
+
+  // Build request body
+  const body = {
+    location: document.getElementById('s_loc').value,
+    weather: document.getElementById('s_weather').value,
+    date_time: dt.toISOString(),
+    temperature_C: parseFloat(document.getElementById('s_temp').value)
+  };
+
+  // Holiday override if user selected one
+  const holidaySel = document.getElementById('s_holiday').value;
+  if(holidaySel && holidaySel !== "__AUTO__"){
+    body.holiday_name = holidaySel;
+    body.is_holiday = 1;
+  }
+
+  // Show UI feedback and call backend
+  document.getElementById('sim_output_card').style.display='block';
+  document.getElementById('sim_output_div').innerText='Simulating...';
+
+  try {
+    const r = await fetch('/api/whatif', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(body)
+    });
+    const out = await r.json();
+    if(out.error){ 
+      document.getElementById('sim_output_div').innerText = 'Error: '+out.error; 
+      return; 
+    }
+    document.getElementById('sim_output_div').innerHTML = `<b>Traffic:</b> ${out.traffic_volume}<br><b>AQI:</b> ${out.AQI}<br><b>Accident Prob:</b> ${(out.accident_probability*100).toFixed(2)}%<br><b>Congestion Index:</b> ${out.congestion_index}`;
+  } catch(err){
+    document.getElementById('sim_output_div').innerText = 'Request failed: ' + err.message;
+  }
+});
+</script>
+{% endblock %}
